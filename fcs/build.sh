@@ -1,5 +1,8 @@
-﻿#!/usr/bin/env bash
+#!/usr/bin/env bash
 
-dotnet build -c Release src/buildtools/buildtools.proj
-dotnet build -c Release src/fsharp/FSharp.Compiler.Service
-#dotnet /usr/share/dotnet/sdk/5.0.402/MSBuild.dll /p:Configuration=Release /p:FscToolExe=fsc src/fsharp/FSharp.Compiler.Service/
+dotnet build -c Release buildtools/fslex
+dotnet build -c Release buildtools/fsyacc
+dotnet build -c Release src/FSharp.Build
+dotnet build -c Release src/Compiler
+dotnet run -c Release --project fcs/fcs-test/fcs-test.fsproj
+echo "Binaries can be found here: /artifacts/bin/FSharp.Compiler.Service/Release/netstandard2.0/"

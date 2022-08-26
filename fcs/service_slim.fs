@@ -10,12 +10,13 @@ open System.Threading
 open Internal.Utilities.Collections
 open Internal.Utilities.Library
 open Internal.Utilities.Library.Extras
+
 open FSharp.Compiler
 open FSharp.Compiler.AbstractIL
 open FSharp.Compiler.AbstractIL.IL
 open FSharp.Compiler.AbstractIL.ILBinaryReader
 open FSharp.Compiler.CodeAnalysis
-open FSharp.Compiler.CheckExpressions
+open FSharp.Compiler.CheckBasics
 open FSharp.Compiler.CheckDeclarations
 open FSharp.Compiler.CompilerConfig
 open FSharp.Compiler.CompilerDiagnostics
@@ -24,8 +25,8 @@ open FSharp.Compiler.CompilerImports
 open FSharp.Compiler.CompilerOptions
 open FSharp.Compiler.DependencyManager
 open FSharp.Compiler.Diagnostics
+open FSharp.Compiler.DiagnosticsLogger
 open FSharp.Compiler.Driver
-open FSharp.Compiler.ErrorLogger
 open FSharp.Compiler.NameResolution
 open FSharp.Compiler.ParseAndCheckInputs
 open FSharp.Compiler.ScriptClosure
@@ -43,8 +44,7 @@ open FSharp.Compiler.BuildGraph
 //-------------------------------------------------------------------------
 // InteractiveChecker
 //-------------------------------------------------------------------------
-
-type internal TcResult = TcEnv * TopAttribs * TypedImplFile option * ModuleOrNamespaceType
+type internal TcResult = TcEnv * TopAttribs * CheckedImplFile option * ModuleOrNamespaceType * ModuleOrNamespaceType
 type internal TcErrors = FSharpDiagnostic[]
 
 type internal CompilerState = {
@@ -89,6 +89,7 @@ module internal ParseAndCheck =
 
     let userOpName = "Unknown"
     let suggestNamesForErrors = true
+    let captureIdentifiersWhenParsing = false
 
     let measureTime (f: unit -> 'a) =
         let sw = Diagnostics.Stopwatch.StartNew()
@@ -109,19 +110,18 @@ module internal ParseAndCheck =
     let initializeCompilerState projectOptions reset = async {
         let tcConfig =
             let tcConfigB =
-                TcConfigBuilder.CreateNew(SimulatedMSBuildReferenceResolver.getResolver(),
-                    includewin32manifest=false,
-                    framework=false,
-                    portablePDB=false,
-                    defaultFSharpBinariesDir=FSharpCheckerResultsSettings.defaultFSharpBinariesDir,
-                    reduceMemoryUsage=ReduceMemoryFlag.Yes,
-                    implicitIncludeDir=Path.GetDirectoryName(projectOptions.ProjectFileName),
-                    isInteractive=false,
-                    isInvalidationSupported=true,
-                    defaultCopyFSharpCore=CopyFSharpCoreFlag.No,
-                    tryGetMetadataSnapshot=(fun _ -> None),
-                    sdkDirOverride=None,
-                    rangeForErrors=range0)
+                TcConfigBuilder.CreateNew(
+                    SimulatedMSBuildReferenceResolver.getResolver(),
+                    defaultFSharpBinariesDir = FSharpCheckerResultsSettings.defaultFSharpBinariesDir,
+                    reduceMemoryUsage = ReduceMemoryFlag.Yes,
+                    implicitIncludeDir = !! Path.GetDirectoryName(projectOptions.ProjectFileName),
+                    isInteractive = false,
+                    isInvalidationSupported = true,
+                    defaultCopyFSharpCore = CopyFSharpCoreFlag.No,
+                    tryGetMetadataSnapshot = (fun _ -> None),
+                    sdkDirOverride = None,
+                    rangeForErrors = range0
+                )
             let sourceFiles = projectOptions.SourceFiles |> Array.toList
             let argv = projectOptions.OtherOptions |> Array.toList
             let _sourceFiles = ApplyCommandLineArgs(tcConfigB, sourceFiles, argv)
@@ -132,7 +132,6 @@ module internal ParseAndCheck =
         let dependencyProvider = new DependencyProvider()
         let! tcGlobals, tcImports =
             TcImports.BuildTcImports (tcConfigP, dependencyProvider)
-            |> Async.AwaitNodeCode
 
         // Handle type provider invalidation by resetting compiler state
         tcImports.GetCcusExcludingBase()
@@ -140,10 +139,9 @@ module internal ParseAndCheck =
             ccu.Deref.InvalidateEvent.Add(fun _ -> reset())
         )
 
-        let niceNameGen = NiceNameGenerator()
-        let assemblyName = projectOptions.ProjectFileName |> Path.GetFileNameWithoutExtension
+        let assemblyName = !! Path.GetFileNameWithoutExtension(projectOptions.ProjectFileName)
         let tcInitial, openDecls0 = GetInitialTcEnv (assemblyName, rangeStartup, tcConfig, tcImports, tcGlobals)
-        let tcInitialState = GetInitialTcState (rangeStartup, assemblyName, tcConfig, tcGlobals, tcImports, niceNameGen, tcInitial, openDecls0)
+        let tcInitialState = GetInitialTcState (rangeStartup, assemblyName, tcConfig, tcGlobals, tcImports, tcInitial, openDecls0)
 
         // parse cache, keyed on file name and source hash
         let parseCache = ConcurrentDictionary<string * int, FSharpParseFileResults>(HashIdentity.Structural)
@@ -162,14 +160,14 @@ module internal ParseAndCheck =
     }
 
     let MakeProjectResults (projectFileName: string, parseResults: FSharpParseFileResults[], tcState: TcState, errors: FSharpDiagnostic[],
-                                         topAttrsOpt: TopAttribs option, tcImplFilesOpt: TypedImplFile list option,
-                                         compilerState) =
+                            topAttrsOpt: TopAttribs option, tcImplFilesOpt: CheckedImplFile list option, compilerState) =
         let assemblyRef = mkSimpleAssemblyRef "stdin"
         let access = tcState.TcEnvFromImpls.AccessRights
-        let symbolUses = Choice2Of2 TcSymbolUses.Empty
+        let symbolUses = Choice2Of2 (async { return seq { } })
         let dependencyFiles = parseResults |> Seq.map (fun x -> x.DependencyFiles) |> Array.concat
+        let getAssemblyData () = None
         let details = (compilerState.tcGlobals, compilerState.tcImports, tcState.Ccu, tcState.CcuSig, symbolUses, topAttrsOpt,
-                        assemblyRef, access, tcImplFilesOpt, dependencyFiles, compilerState.projectOptions)
+                        getAssemblyData, assemblyRef, access, tcImplFilesOpt, dependencyFiles, Some compilerState.projectOptions)
         let keepAssemblyContents = true
         FSharpCheckProjectResults (projectFileName, Some compilerState.tcConfig, keepAssemblyContents, errors, Some details)
 
@@ -188,31 +186,36 @@ module internal ParseAndCheck =
         // restore all cached typecheck entries above file
         cachedAbove |> Array.iter (fun (key, value) -> compilerState.checkCache.TryAdd(key, value) |> ignore)
 
-    let ParseFile (fileName: string, sourceHash: int, source: Lazy<string>, parsingOptions: FSharpParsingOptions, compilerState) =
+    let ParseFile (fileName: string, sourceHash: int, source: Lazy<string>, parsingOptions: FSharpParsingOptions, compilerState, ct) =
         let parseCacheKey = fileName, sourceHash
         compilerState.parseCache.GetOrAdd(parseCacheKey, fun _ ->
             ClearStaleCache(fileName, parsingOptions, compilerState)
             let sourceText = SourceText.ofString source.Value
-            let parseErrors, parseTreeOpt, anyErrors = ParseAndCheckFile.parseFile (sourceText, fileName, parsingOptions, userOpName, suggestNamesForErrors)
+            let flatErrors = compilerState.tcConfig.flatErrors
+            let parseErrors, parseTreeOpt, anyErrors =
+                ParseAndCheckFile.parseFile (sourceText, fileName, parsingOptions, userOpName, suggestNamesForErrors, flatErrors, captureIdentifiersWhenParsing, ct)
             let dependencyFiles = [||] // interactions have no dependencies
             FSharpParseFileResults (parseErrors, parseTreeOpt, anyErrors, dependencyFiles) )
 
     let TypeCheckOneInputEntry (parseResults: FSharpParseFileResults, tcSink: TcResultsSink, tcState: TcState, moduleNamesDict: ModuleNamesDict, compilerState) =
         let input = parseResults.ParseTree
-        let capturingErrorLogger = CompilationErrorLogger("TypeCheckFile", compilerState.tcConfig.errorSeverityOptions)
-        let errorLogger = GetErrorLoggerFilteringByScopedPragmas(false, GetScopedPragmasForInput(input), capturingErrorLogger)
-        use _errorScope = new CompilationGlobalsScope (errorLogger, BuildPhase.TypeCheck)
+        let diagnosticsOptions = compilerState.tcConfig.diagnosticsOptions
+        let capturingLogger = CompilationDiagnosticLogger("TypeCheckFile", diagnosticsOptions)
+        let diagnosticsLogger = GetDiagnosticsLoggerFilteringByScopedNowarn(diagnosticsOptions, capturingLogger)
+        use _scope = new CompilationGlobalsScope (diagnosticsLogger, BuildPhase.TypeCheck)
 
-        let checkForErrors () = parseResults.ParseHadErrors || errorLogger.ErrorCount > 0
+        let checkForErrors () = parseResults.ParseHadErrors || diagnosticsLogger.ErrorCount > 0
         let prefixPathOpt = None
 
         let input, moduleNamesDict = input |> DeduplicateParsedInputModuleName moduleNamesDict
         let tcResult, tcState =
-            TypeCheckOneInput (checkForErrors, compilerState.tcConfig, compilerState.tcImports, compilerState.tcGlobals, prefixPathOpt, tcSink, tcState, input, false)
-                |> Cancellable.runWithoutCancellation
+            CheckOneInput (checkForErrors, compilerState.tcConfig, compilerState.tcImports, compilerState.tcGlobals, prefixPathOpt, tcSink, tcState, input)
+            |> Cancellable.runWithoutCancellation
 
         let fileName = parseResults.FileName
-        let tcErrors = DiagnosticHelpers.CreateDiagnostics (compilerState.tcConfig.errorSeverityOptions, false, fileName, (capturingErrorLogger.GetDiagnostics()), suggestNamesForErrors)
+        let flatErrors = compilerState.tcConfig.flatErrors
+        let parseDiagnostics = capturingLogger.GetDiagnostics()
+        let tcErrors = DiagnosticHelpers.CreateDiagnostics (diagnosticsOptions, false, fileName, parseDiagnostics, suggestNamesForErrors, flatErrors, None)
         (tcResult, tcErrors), (tcState, moduleNamesDict)
 
     let CheckFile (projectFileName: string, parseResults: FSharpParseFileResults, tcState: TcState, moduleNamesDict: ModuleNamesDict, compilerState) =
@@ -226,12 +229,12 @@ module internal ParseAndCheck =
         let loadClosure = None
         let keepAssemblyContents = true
 
-        let tcEnvAtEnd, _topAttrs, implFile, ccuSigForFile = tcResult
+        let tcEnvAtEnd, _topAttrs, implFileOpt, ccuSigForFile, ownSigForFile = tcResult
         let errors = Array.append parseResults.Diagnostics tcErrors
 
-        let scope = TypeCheckInfo (compilerState.tcConfig, compilerState.tcGlobals, ccuSigForFile, tcState.Ccu, compilerState.tcImports, tcEnvAtEnd.AccessRights,
-                                projectFileName, fileName, compilerState.projectOptions, sink.GetResolutions(), sink.GetSymbolUses(), tcEnvAtEnd.NameEnv,
-                                loadClosure, implFile, sink.GetOpenDeclarations())
+        let scope = TypeCheckInfo (compilerState.tcConfig, compilerState.tcGlobals, ccuSigForFile, ownSigForFile, tcState.Ccu, compilerState.tcImports, tcEnvAtEnd.AccessRights,
+                                projectFileName, fileName, Some compilerState.projectOptions, sink.GetResolutions(), sink.GetSymbolUses(), tcEnvAtEnd.NameEnv,
+                                loadClosure, implFileOpt, sink.GetOpenDeclarations())
         FSharpCheckFileResults (fileName, errors, Some scope, parseResults.DependencyFiles, None, keepAssemblyContents)
 
     let TypeCheckClosedInputSet (parseResults: FSharpParseFileResults[], tcState, compilerState, subscriber) =
@@ -239,11 +242,11 @@ module internal ParseAndCheck =
             let checkCacheKey = parseRes.FileName
 
             let typeCheckOneInput _fileName =
-                TypeCheckOneInputEntry  (parseRes, TcResultsSink.NoSink, tcState, moduleNamesDict, compilerState)
+                TypeCheckOneInputEntry (parseRes, TcResultsSink.NoSink, tcState, moduleNamesDict, compilerState)
 
             let (result, errors), (tcState, moduleNamesDict) = compilerState.checkCache.GetOrAdd(checkCacheKey, typeCheckOneInput)
 
-            let _, _, implFile, _ = result
+            let _, _, implFile, _, _ = result
             match subscriber, implFile with
             | Some subscriber, Some implFile ->
                 let cenv = SymbolEnv(compilerState.tcGlobals, tcState.Ccu, Some tcState.CcuSig, compilerState.tcImports)
@@ -257,9 +260,9 @@ module internal ParseAndCheck =
 
         let tcResults, tcErrors = Array.unzip results
         let (tcEnvAtEndOfLastFile, topAttrs, implFiles, _ccuSigsForFiles), tcState =
-            TypeCheckMultipleInputsFinish(tcResults |> Array.toList, tcState)
+            CheckMultipleInputsFinish(tcResults |> Array.toList, tcState)
 
-        let tcState, declaredImpls, ccuContents = TypeCheckClosedInputSetFinish (implFiles, tcState)
+        let tcState, declaredImpls, ccuContents = CheckClosedInputSetFinish (implFiles, tcState)
         tcState.Ccu.Deref.Contents <- ccuContents
         tcState, topAttrs, declaredImpls, tcEnvAtEndOfLastFile, moduleNamesDict, tcErrors
 
@@ -294,23 +297,25 @@ type InteractiveChecker internal (compilerStateCache) =
     /// Compile project to file. If project has already been type checked,
     /// check results will be taken from the cache.
     member _.Compile(fileNames: string[], sourceReader: string -> int * Lazy<string>, outFile: string) = async {
+        let! ct = Async.CancellationToken
         let! compilerState = compilerStateCache.Get()
         let parsingOptions = FSharpParsingOptions.FromTcConfig(compilerState.tcConfig, fileNames, false)
         let parseResults = fileNames |> Array.map (fun fileName ->
             let sourceHash, source = sourceReader fileName
-            ParseFile(fileName, sourceHash, source, parsingOptions, compilerState))
+            ParseFile(fileName, sourceHash, source, parsingOptions, compilerState, ct))
 
         let (tcState, topAttrs, tcImplFiles, _tcEnvAtEnd, _moduleNamesDict, _tcErrors) =
             TypeCheckClosedInputSet (parseResults, compilerState.tcInitialState, compilerState, None)
 
         let ctok = CompilationThreadToken()
-        let errors, errorLogger, _loggerProvider = CompileHelpers.mkCompilationErrorHandlers()
-        let exitCode =
-            CompileHelpers.tryCompile errorLogger (fun exiter ->
-                compileOfTypedAst (ctok, compilerState.tcGlobals, compilerState.tcImports, tcState.Ccu,
-                    tcImplFiles, topAttrs, compilerState.tcConfig, outFile, errorLogger, exiter))
+        let flatErrors = compilerState.tcConfig.flatErrors
+        let errors, diagnosticsLogger, _loggerProvider = CompileHelpers.mkCompilationDiagnosticsHandlers(flatErrors)
+        let exnOpt =
+            CompileHelpers.tryCompile diagnosticsLogger (fun exiter ->
+                CompileFromTypedAst (ctok, compilerState.tcGlobals, compilerState.tcImports, tcState.Ccu,
+                    tcImplFiles, topAttrs, compilerState.tcConfig, outFile, diagnosticsLogger, exiter))
 
-        return errors.ToArray(), exitCode
+        return errors.ToArray(), exnOpt
     }
 
     /// Parses and checks the whole project, good for compilers (Fable etc.)
@@ -318,6 +323,7 @@ type InteractiveChecker internal (compilerStateCache) =
     /// Already parsed files will be cached so subsequent compilations will be faster.
     member _.ParseAndCheckProject (projectFileName: string, fileNames: string[], sourceReader: string -> int * Lazy<string>,
                                     ?lastFile: string, ?subscriber: FSharpImplementationFileContents -> unit) = async {
+        let! ct = Async.CancellationToken
         let! compilerState = compilerStateCache.Get()
         // parse files
         let parsingOptions = FSharpParsingOptions.FromTcConfig(compilerState.tcConfig, fileNames, false)
@@ -331,7 +337,7 @@ type InteractiveChecker internal (compilerStateCache) =
 
             let parseFile fileName =
                 let sourceHash, source = sourceReader fileName
-                ParseFile(fileName, sourceHash, source, parsingOptions, compilerState)
+                ParseFile(fileName, sourceHash, source, parsingOptions, compilerState, ct)
 
             // Don't parallelize if we have cached files, as it would create issues with invalidation
             if compilerState.parseCache.Count = 0 then
@@ -340,7 +346,7 @@ type InteractiveChecker internal (compilerStateCache) =
                 fileNames |> Array.map parseFile
 
         // type check files
-        let (tcState, topAttrs, tcImplFiles, _tcEnvAtEnd, _moduleNamesDict, tcErrors) = // measureTime <| fun _ ->
+        let (tcState, topAttrs, tcImplFiles, _tcEnvAtEnd, _moduleNamesDict, tcErrors) =
             TypeCheckClosedInputSet (parseResults, compilerState.tcInitialState, compilerState, subscriber)
 
         // make project results
@@ -357,6 +363,7 @@ type InteractiveChecker internal (compilerStateCache) =
     /// up to and including the file requested. Returns parse and typecheck results containing
     /// name resolutions and symbol uses for the file requested only, so intellisense etc. works.
     member _.ParseAndCheckFileInProject (projectFileName: string, fileNames: string[], sourceReader: string -> int * Lazy<string>, fileName: string) = async {
+        let! ct = Async.CancellationToken
         let! compilerState = compilerStateCache.Get()
 
         // get files before file
@@ -367,7 +374,7 @@ type InteractiveChecker internal (compilerStateCache) =
         let parsingOptions = FSharpParsingOptions.FromTcConfig(compilerState.tcConfig, fileNames, false)
         let parseFile fileName =
             let sourceHash, source = sourceReader fileName
-            ParseFile (fileName, sourceHash, source, parsingOptions, compilerState)
+            ParseFile (fileName, sourceHash, source, parsingOptions, compilerState, ct)
         let parseResults = fileNamesBeforeFile |> Array.map parseFile
 
         // type check files before file
@@ -378,7 +385,7 @@ type InteractiveChecker internal (compilerStateCache) =
         let parseFileResults = parseFile fileName
         let checkFileResults = CheckFile (projectFileName, parseFileResults, tcState, moduleNamesDict, compilerState)
         let (tcResult, _tcErrors), (tcState, _moduleNamesDict) = compilerState.checkCache.[fileName]
-        let _tcEnvAtEndFile, topAttrsFile, implFile, _ccuSigForFile = tcResult
+        let _tcEnvAtEndFile, topAttrsFile, implFileOpt, _ccuSigForFile, _ownSigForFile = tcResult
 
         // collect errors
         let parseErrorsBefore = parseResults |> Array.collect (fun p -> p.Diagnostics)
@@ -388,7 +395,7 @@ type InteractiveChecker internal (compilerStateCache) =
 
         // make partial project results
         let parseResults = Array.append parseResults [| parseFileResults |]
-        let tcImplFiles = List.append tcImplFiles (Option.toList implFile)
+        let tcImplFiles = List.append tcImplFiles (Option.toList implFileOpt)
         let topAttrs = CombineTopAttrs topAttrsFile topAttrs
         let projectResults = MakeProjectResults (projectFileName, parseResults, tcState, errors, Some topAttrs, Some tcImplFiles, compilerState)
 

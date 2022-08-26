@@ -256,17 +256,18 @@ type internal TypeCheckInfo =
         _sTcConfig: TcConfig *
         g: TcGlobals *
         ccuSigForFile: ModuleOrNamespaceType *
+        ownSigForFile: ModuleOrNamespaceType *
         thisCcu: CcuThunk *
         tcImports: TcImports *
         tcAccessRights: AccessorDomain *
         projectFileName: string *
         mainInputFileName: string *
-        projectOptions: FSharpProjectOptions *
+        projectOptions: FSharpProjectOptions option *
         sResolutions: TcResolutions *
         sSymbolUses: TcSymbolUses *
         sFallback: NameResolutionEnv *
         loadClosure: LoadClosure option *
-        implFileOpt: TypedImplFile option *
+        implFileOpt: CheckedImplFile option *
         openDeclarations: OpenDeclaration[]
             -> TypeCheckInfo
     member ScopeResolutions: TcResolutions
@@ -275,13 +276,13 @@ type internal TypeCheckInfo =
     member TcImports: TcImports
     member CcuSigForFile: ModuleOrNamespaceType
     member ThisCcu: CcuThunk
-    member ImplementationFile: TypedImplFile option
+    member ImplementationFile: CheckedImplFile option
 
 /// A handle to the results of CheckFileInProject.
 [<Sealed>]
 type public FSharpCheckFileResults =
     internal new :
-        filename: string *
+        fileName: string *
         errors: FSharpDiagnostic[] *
         scopeOptX: TypeCheckInfo option *
         dependencyFiles: string[] *
