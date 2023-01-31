@@ -2550,6 +2550,7 @@ module internal DebugPrint =
             Children = Seq.toList children
         }
 
+#if !FABLE_COMPILER
     let rec serializeNode (writer: IndentedTextWriter) (addTrailingComma: bool) (node: TypedTreeNode) =
         writer.WriteLine("{")
         // Add indent after opening {
@@ -2593,3 +2594,4 @@ module internal DebugPrint =
             FileSystem.OpenFileForWriteShim(path, fileMode = System.IO.FileMode.Create)
 
         out.WriteAllText(json)
+#endif //!FABLE_COMPILER

@@ -22,7 +22,9 @@ open FSharp.Compiler.Text.Range
 open FSharp.Compiler.Text.Layout
 open FSharp.Compiler.Text.TaggedText
 open FSharp.Compiler.Xml
+#if !FABLE_COMPILER
 open FSharp.Compiler.XmlDocInheritance
+#endif
 open FSharp.Compiler.TypedTree
 open FSharp.Compiler.TypedTreeBasics
 open FSharp.Compiler.TypedTreeOps
@@ -230,6 +232,12 @@ module internal SymbolHelpers =
     let fileNameOfItem (g: TcGlobals) qualProjectDir (m: range) h =
         let file = m.FileName
         if verbose then dprintf "file stored in metadata is '%s'\n" file
+#if FABLE_COMPILER
+        ignore<TcGlobals> g
+        ignore<string option> qualProjectDir
+        ignore<Item> h
+        file
+#else
         if not (FileSystem.IsPathRootedShim file) then
             match ccuOfItem g h with
             | Some ccu ->
@@ -239,6 +247,7 @@ module internal SymbolHelpers =
                 | None     -> file
                 | Some dir -> Path.Combine(dir, file)
          else file
+#endif
 
     let ParamNameAndTypesOfUnaryCustomOperation g minfo =
         match minfo with
@@ -504,7 +513,11 @@ module internal SymbolHelpers =
                     | None -> None, (fun _ -> None)
 
                 let expandedText =
+#if FABLE_COMPILER
+                    xmlText
+#else
                     expandInheritDocFromXmlText resolveCref implicitTargetCrefOpt Set.empty xmlText
+#endif
 
                 if System.String.Equals(xmlText, expandedText, System.StringComparison.Ordinal) then
                     FSharpXmlDoc.FromXmlText xmlDoc

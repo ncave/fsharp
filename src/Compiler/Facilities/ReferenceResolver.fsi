@@ -57,7 +57,22 @@ type ILegacyReferenceResolver =
 
 // Note, two implementations of this are provided, and no further implementations can be added from
 // outside FSharp.Compiler.Service
-[<Class; AllowNullLiteral; Obsolete("This API is obsolete and not for external use")>]
+#if !FABLE_COMPILER
+[<Class; Obsolete("This API is obsolete and not for external use")>]
+#endif
+[<AllowNullLiteral>]
 type LegacyReferenceResolver =
     new: impl: ILegacyReferenceResolver -> LegacyReferenceResolver
     member internal Impl: ILegacyReferenceResolver
+
+#if FABLE_COMPILER
+    static member getResolver: unit -> LegacyReferenceResolver
+
+type FxResolver =
+    internal new: unit -> FxResolver
+
+namespace Internal.Utilities
+
+module internal FSharpEnvironment =
+    val isRunningOnCoreClr: bool
+#endif //FABLE_COMPILER
