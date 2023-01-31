@@ -2,6 +2,8 @@
 
 module internal FSharp.Compiler.BuildGraph
 
+#if !FABLE_COMPILER
+
 open System.Globalization
 
 /// Contains helpers related to the build graph
@@ -43,3 +45,5 @@ type internal GraphNode<'T> =
 
     /// Return 'true' if the computation is in-progress.
     member IsComputing: bool
+
+#endif //!FABLE_COMPILER

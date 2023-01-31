@@ -228,9 +228,13 @@ type FSharpDiagnostic(m: range, severity: FSharpDiagnosticSeverity, defaultSever
             | _ -> None
 
         let msg =
+#if FABLE_COMPILER
+            diagnostic.FormatCore(flatErrors, suggestNames)
+#else
              match diagnostic.Exception.Data["CachedFormatCore"] with
              | :? RichText as message -> message
              | _ -> diagnostic.FormatRichCore(flatErrors, suggestNames)
+#endif
 
         let errorNum = diagnostic.Number
         let m = match diagnostic.Range with Some m -> m.ApplyLineDirectives() | None -> range0

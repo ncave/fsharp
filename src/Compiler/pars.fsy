@@ -162,7 +162,7 @@ let parse_error_rich = Some(fun (ctxt: ParseErrorContext<_>) ->
 %type <Ident> ident
 %type <SynType> typ typEOF
 %type <SynTypeDefnSig list> tyconSpfnList
-%type <SynArgPats * Range> atomicPatsOrNamePatPairs
+%type <SynArgPats * range> atomicPatsOrNamePatPairs
 %type <SynPat list> atomicPatterns
 %type <range option * SynExpr> patternResult
 %type <SynExpr> declExpr
