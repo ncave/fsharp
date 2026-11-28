@@ -24,11 +24,13 @@ type public XmlDoc =
     /// Get the elaborated XML documentation as XML text
     member GetXmlText: unit -> string
 
+#if !FABLE_COMPILER
     /// Get the elaborated XML documentation as XML text after expanding includes
     member internal GetExpandedXmlText: emit: bool -> string
 
     /// Get the elaborated XML documentation as XML text after expanding includes
     member internal GetExpandedXmlText: emit: bool * env: XmlDocIncludeExpander.ExpansionEnv -> string
+#endif
 
     /// Indicates if the XmlDoc is empty
     member IsEmpty: bool

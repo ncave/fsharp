@@ -1337,6 +1337,10 @@ type TcImports() =
         x.GetImportedAssemblies()
         |> List.map (fun x -> x.FSharpViewOfMetadata)
 
+    member x.GetCcusInDeclOrder() =
+        x.GetImportedAssemblies()
+        |> List.map (fun x -> x.FSharpViewOfMetadata)
+
 #else //!FABLE_COMPILER
 
 [<Sealed>]

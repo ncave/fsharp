@@ -1979,7 +1979,7 @@ let TryEliminateBinding cenv env bind e2 _m =
          | Expr.Match (spMatch, _exprm, TDSwitch(DebugPoints(Expr.Val (VRefLocal vspec2, _, _), recreate1), cases, dflt, _), targets, m, ty2)
              when (valEq vspec1 vspec2 &&
 #if FABLE_COMPILER
-                   not (ExprHasEffect cenv.g e1) &&
+                   not (ExprHasEffect (effectContextOf cenv) cenv.g e1) &&
 #endif
                    let fvs = accFreeInTargets CollectLocals targets (accFreeInSwitchCases CollectLocals cases dflt emptyFreeVars)
                    not (Zset.contains vspec1 fvs.FreeLocals)) ->

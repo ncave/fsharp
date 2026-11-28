@@ -249,7 +249,7 @@ let ParseAssemblyCodeInstructions (s: string) (reportLibraryOnlyFeatures: bool) 
     ignore reportLibraryOnlyFeatures
     ignore langVersion
 
-    errorR (Error((193, "Inline IL not valid in a hosted environment"), m))
+    errorR (Error((193, RichText.mkText "Inline IL not valid in a hosted environment"), m))
     [||]
 #else
     try
@@ -267,7 +267,7 @@ let ParseAssemblyCodeType (s: string) (reportLibraryOnlyFeatures: bool) (langVer
     ignore reportLibraryOnlyFeatures
     ignore langVersion
 
-    errorR (Error((193, "Inline IL not valid in a hosted environment"), m))
+    errorR (Error((193, RichText.mkText "Inline IL not valid in a hosted environment"), m))
     IL.PrimaryAssemblyILGlobals.typ_Object
 #else
     try

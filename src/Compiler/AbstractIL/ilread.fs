@@ -83,13 +83,21 @@ type private InternTable<'T when 'T: not null and 'T: not struct and 'T: equalit
             let interned = table.GetOrAdd(v, v)
 
             if obj.ReferenceEquals(interned, v) then
+#if FABLE_COMPILER
+                count <- count + 1
+#else
                 Increment(&count) |> ignore
+#endif
 
             interned
 
     member _.Clear() =
         table.Clear()
+#if FABLE_COMPILER
+        count <- 0
+#else
         Exchange(&count, 0) |> ignore
+#endif
 
 /// Constructors are interned first, so comparing one by reference replaces walking its method ref,
 /// argument types and assembly ref on every attribute read.

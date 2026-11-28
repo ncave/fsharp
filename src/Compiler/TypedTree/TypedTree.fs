@@ -909,12 +909,17 @@ type Entity =
         | null ->
             let fresh: TyconAugmentation = TyconAugmentation.Create()
 
+#if FABLE_COMPILER
+            x.entity_tycon_tcaug <- fresh
+            fresh
+#else
             let prior: TyconAugmentation | null =
                 System.Threading.Interlocked.CompareExchange(&x.entity_tycon_tcaug, fresh, Unchecked.defaultof<_>)
 
             match prior with
             | null -> fresh
             | prior -> prior
+#endif
         | tcaug -> tcaug
 
     /// The kind of the type definition - is it a measure definition or a type definition?
@@ -2141,12 +2146,16 @@ type ModuleOrNamespaceType(kind: ModuleOrNamespaceKind, vals: QueueList<Val>, en
     /// Append 'entity', then publish 'entitiesVersion' last (release) so a reader seeing the new version also sees
     /// 'entity' in 'entities' - the version-stamped lookup caches recompute rather than strand it.
     member private _.AppendEntityByMutation(entity: Entity) =
+#if FABLE_COMPILER
+        entities <- QueueList.appendOne entities entity
+#else
         let rec append () =
             let current = entities
             let updated = QueueList.appendOne current entity
             if not (obj.ReferenceEquals(System.Threading.Interlocked.CompareExchange(&entities, updated, current), current)) then
                 append ()
         append ()
+#endif
         System.Threading.Interlocked.Increment(&entitiesVersion) |> ignore
 
     /// Mutation used during compilation of FSharp.Core.dll

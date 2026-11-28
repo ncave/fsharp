@@ -3213,7 +3213,11 @@ and [<NoEquality; NoComparison; AbstractClass>] ILPreNamespace(name: string) =
             for pre in this.GetTypes() do
                 d[pre.Name] <- pre
 
+#if FABLE_COMPILER
+            let d = d :> IDictionary<_, _>
+#else
             let d = ReadOnlyDictionary d :> IDictionary<_, _>
+#endif
             typesByName <- d
             d
 

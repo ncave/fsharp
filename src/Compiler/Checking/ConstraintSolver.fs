@@ -2415,16 +2415,23 @@ and GetRelevantMethodsForTrait (csenv: ConstraintSolverEnv) (permitWeakResolutio
             let extMinfos =
                 if extensionsEnabled then
                     match traitInfo.TraitContext with
+#if FABLE_COMPILER
+                    | Some traitCtxt ->
+                        (unbox<TraitContext> traitCtxt).SelectExtensionMethods(traitInfo, m, csenv.SolverState.InfoReader)
+#else
                     | Some (:? TraitContext as traitCtxt) ->
                         traitCtxt.SelectExtensionMethods(traitInfo, m, csenv.SolverState.InfoReader)
+#endif
                         // Deduplicate extension methods (same method can appear for multiple support types)
                         |> ListSet.setify (fun (_, minfo1) (_, minfo2) -> MethInfo.MethInfosUseIdenticalDefinitions minfo1 minfo2)
                         // Filter out extension methods that duplicate an intrinsic method
                         |> List.filter (fun (_, extMinfo) ->
                             not (minfos |> List.exists (fun (_, intrinsicMinfo) ->
                                 MethInfo.MethInfosUseIdenticalDefinitions intrinsicMinfo extMinfo)))
+#if !FABLE_COMPILER
                     | Some _ ->
                         error (InternalError("GetRelevantMethodsForTrait: unexpected ITraitContext implementation", m))
+#endif
                     | None -> []
                 else
                     []
@@ -3923,7 +3930,13 @@ and ResolveOverloading
               match cacheKeyOpt with
               | ValueSome cacheKey ->
                   let mutable cachedResult = Unchecked.defaultof<OverloadResolutionCacheResult>
+#if FABLE_COMPILER
+                  let found, res = cache.TryGetValue(cacheKey)
+                  cachedResult <- res
+                  if found then
+#else
                   if cache.TryGetValue(cacheKey, &cachedResult) then
+#endif
                       match cachedResult with
                       | CachedResolved idx when idx >= 0 && idx < calledMethGroup.Length ->
                           let calledMeth = calledMethGroup[idx]

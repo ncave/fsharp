@@ -47,7 +47,9 @@ val IsOptimizationDataResource: ILResource -> bool
 /// Determine if an IL resource attached to an F# assembly is an F# optimization data resource (data stream B)
 val IsOptimizationDataResourceB: ILResource -> bool
 
+#if !FABLE_COMPILER
 val GetNameOfILModule: ILModuleDef -> string
+#endif
 
 /// Determine if an IL resource attached to an F# assembly is an F# quotation data resource for reflected definitions
 val IsReflectedDefinitionsResource: ILResource -> bool
@@ -156,6 +158,7 @@ type TcImports =
     member GetImportedAssemblies: unit -> ImportedAssembly list
     member GetImportMap: unit -> Import.ImportMap
     member GetCcusExcludingBase: unit -> CcuThunk list
+    member GetCcusInDeclOrder: unit -> CcuThunk list
 
 #else //!FABLE_COMPILER
 

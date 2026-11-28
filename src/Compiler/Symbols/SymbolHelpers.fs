@@ -22,7 +22,9 @@ open FSharp.Compiler.Text.Range
 open FSharp.Compiler.Text.Layout
 open FSharp.Compiler.Text.TaggedText
 open FSharp.Compiler.Xml
+#if !FABLE_COMPILER
 open FSharp.Compiler.XmlDocInheritance
+#endif
 open FSharp.Compiler.TypedTree
 open FSharp.Compiler.TypedTreeBasics
 open FSharp.Compiler.TypedTreeOps
@@ -511,7 +513,11 @@ module internal SymbolHelpers =
                     | None -> None, (fun _ -> None)
 
                 let expandedText =
+#if FABLE_COMPILER
+                    xmlText
+#else
                     expandInheritDocFromXmlText resolveCref implicitTargetCrefOpt Set.empty xmlText
+#endif
 
                 if System.String.Equals(xmlText, expandedText, System.StringComparison.Ordinal) then
                     FSharpXmlDoc.FromXmlText xmlDoc

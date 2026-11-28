@@ -22,7 +22,9 @@ open FSharp.Compiler.SyntaxTreeOps
 open FSharp.Compiler.Text
 open FSharp.Compiler.Text.Range
 open FSharp.Compiler.Xml
+#if !FABLE_COMPILER
 open FSharp.Compiler.XmlDocInheritance
+#endif
 open FSharp.Compiler.TcGlobals
 open FSharp.Compiler.TypedTree
 open FSharp.Compiler.TypedTreeBasics
@@ -289,8 +291,12 @@ module Impl =
     /// Creates an FSharpXmlDoc with <inheritdoc> elements expanded.
     /// Takes the pre-computed xmlText to avoid a redundant GetXmlText() call.
     let makeExpandedXmlDoc (cenv: SymbolEnv) (implicitTargetCrefOpt: string option) (doc: XmlDoc) (xmlText: string) =
+#if FABLE_COMPILER
+        let expandedText = xmlText
+#else
         let resolveCref = buildCrefResolver cenv
         let expandedText = expandInheritDocFromXmlText resolveCref implicitTargetCrefOpt Set.empty xmlText
+#endif
 
         if System.String.Equals(xmlText, expandedText, System.StringComparison.Ordinal) then
             FSharpXmlDoc.FromXmlText doc

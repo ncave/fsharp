@@ -192,7 +192,11 @@ type CancellableBuilder() =
             __debugPoint ""
 #endif
 
+#if FABLE_COMPILER
+            let body = comp resource
+#else
             let body = comp (!!resource)
+#endif
 
             let compRes =
                 try

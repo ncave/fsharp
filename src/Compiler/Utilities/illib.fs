@@ -1226,7 +1226,9 @@ type LazyWithContext<'T, 'Ctxt> =
             // Ensure we read the latest value after seeing funcOrException as null.
             // On weakly-ordered architectures like ARM64, without this barrier the CPU
             // can reorder the reads and we may observe a stale (default/null) x.value.
+#if !FABLE_COMPILER
             Thread.MemoryBarrier()
+#endif
             x.value
         | _ ->
             // Enter the lock in case another thread is in the process of evaluating the result
@@ -1253,7 +1255,9 @@ type LazyWithContext<'T, 'Ctxt> =
                 // is set to null, so that readers on the fast path of Force see the result.
                 // Without this barrier, ARM64 may reorder the stores causing readers to see
                 // funcOrException as null but x.value as stale (Unchecked.defaultof).
+#if !FABLE_COMPILER
                 Thread.MemoryBarrier()
+#endif
                 x.funcOrException <- (null: objnull)
                 res
             with RecoverableException exn ->

@@ -1605,7 +1605,11 @@ type internal TypeCheckInfo
             FindFirstNonWhitespacePosition lineStr (colAtEndOfNamesAndResidue - 1)
             |> Option.exists (fun i ->
                 (i > 2 && lineStr[i - 3] <> '.' || i = 2)
+#if FABLE_COMPILER
+                && lineStr.Substring(i - 2).StartsWith("..."))
+#else
                 && lineStr.AsSpan(i - 2).StartsWith("...".AsSpan()))
+#endif
 
         // Are the last two chars (except whitespaces) = ".."
         let isLikeRangeOp =
