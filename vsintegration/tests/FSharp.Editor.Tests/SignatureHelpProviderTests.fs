@@ -57,7 +57,7 @@ module SignatureHelpProvider =
                     sourceText,
                     caretPosition,
                     triggerChar,
-                    EditorOptions()
+                    new EditorOptions()
                 )
                 |> Async.RunSynchronously
 
@@ -125,7 +125,7 @@ module SignatureHelpProvider =
                         sourceText,
                         caretPosition,
                         triggerChar,
-                        EditorOptions()
+                        new EditorOptions()
                     )
                     |> Async.RunSynchronously
 
@@ -177,13 +177,12 @@ module SignatureHelpProvider =
                 document.Id,
                 [],
                 None,
-                None,
                 DefaultDocumentationProvider,
                 sourceText,
                 caretPosition,
                 adjustedColumnInSource,
                 filePath,
-                EditorOptions()
+                new EditorOptions()
             )
             |> Async.RunSynchronously
 
@@ -521,13 +520,12 @@ M.f
                 document.Id,
                 [],
                 None,
-                None,
                 DefaultDocumentationProvider,
                 sourceText,
                 caretPosition,
                 adjustedColumnInSource,
                 filePath,
-                EditorOptions()
+                new EditorOptions()
             )
             |> Async.RunSynchronously
 

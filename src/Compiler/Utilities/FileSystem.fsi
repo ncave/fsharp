@@ -111,6 +111,7 @@ module internal MemoryMappedFileExtensions =
 #endif //!FABLE_COMPILER
 
 /// Filesystem helpers
+[<RequireQualifiedAccess>]
 module internal FileSystemUtils =
     val checkPathForIllegalChars: (string -> unit)
 
