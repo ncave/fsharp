@@ -167,7 +167,11 @@ type internal LexBuffer<'Char> =
     static member FromChars: reportLibraryOnlyFeatures: bool * langVersion: LanguageVersion * char[] -> LexBuffer<char>
 
     /// Create a lex buffer suitable for Unicode lexing that reads characters from the given string.
-    static member FromString: reportLibraryOnlyFeatures: bool * langVersion: LanguageVersion * strictIndentation: bool option * string -> LexBuffer<LexBufferChar>
+#if FABLE_COMPILER
+    static member FromString: reportLibraryOnlyFeatures: bool * langVersion: LanguageVersion * string -> LexBuffer<LexBufferChar>
+#else
+    static member FromString: reportLibraryOnlyFeatures: bool * langVersion: LanguageVersion * string -> LexBuffer<char>
+#endif
 
     /// Create a lex buffer that reads character or byte inputs by using the given function.
     static member FromFunction:

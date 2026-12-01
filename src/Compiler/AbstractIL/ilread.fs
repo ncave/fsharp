@@ -1622,15 +1622,15 @@ let seekReadMethodImplRow (ctxt: ILMetadataReader) mdv idx =
 let seekReadRowRangeForTypeDef (ctxt: ILMetadataReader) mdv (table: TableName) tidx =
     let searcher =
         { new ISeekReadIndexedRowReader<int, int, int> with
-            member _.GetRow(i, rowIndex) = rowIndex <- i
-            member _.GetKey(rowIndex) = rowIndex
+            member _.GetRow(i, rowIndex) = rowIndex.Value <- i
+            member _.GetKey(rowIndex) = rowIndex.Value
 
             member _.CompareKey(rowIndex) =
-                let mutable addr = ctxt.rowAddr table rowIndex
-                let rowTidx = seekReadUntaggedIdx TableNames.TypeDef ctxt mdv &addr
+                let mutable addr = rowAddr ctxt table rowIndex
+                let rowTidx = seekReadUntaggedIdx TableNames.TypeDef ctxt mdv addr
                 simpleIndexCompare tidx rowTidx
 
-            member _.ConvertRow(rowIndex) = rowIndex
+            member _.ConvertRow(rowIndex) = rowIndex.Value
         }
 
     seekReadIndexedRowsRange (ctxt.getNumRows table) true searcher

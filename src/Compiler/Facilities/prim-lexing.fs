@@ -440,12 +440,12 @@ and [<Sealed>] internal LexBuffer<'Char>(filler: LexBufferFiller<'Char>, reportL
             )
 #endif //!FABLE_COMPILER
 
-    static member FromString (reportLibraryOnlyFeatures, langVersion, strictIndentation, s: string) =
+    static member FromString (reportLibraryOnlyFeatures, langVersion, s: string) =
 #if FABLE_COMPILER
         let arr = Array.init s.Length (fun i -> uint16 s.[i])
-        LexBuffer.FromArrayNoCopy (reportLibraryOnlyFeatures, langVersion, strictIndentation, arr)
+        LexBuffer.FromArrayNoCopy (reportLibraryOnlyFeatures, langVersion, arr)
 #else
-        LexBuffer.FromArrayNoCopy (reportLibraryOnlyFeatures, langVersion, strictIndentation, s.ToCharArray())
+        LexBuffer.FromArrayNoCopy (reportLibraryOnlyFeatures, langVersion, s.ToCharArray())
 #endif
 
 module GenericImplFragments =

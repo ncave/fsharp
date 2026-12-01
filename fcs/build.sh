@@ -8,6 +8,7 @@ dotnet build -c Release buildtools/fslex
 dotnet build -c Release buildtools/fsyacc
 
 # build FSharp.Compiler.Service (to make sure it's not broken)
+dotnet build -c Release src/FSharp.Build
 dotnet build -c Release src/Compiler
 
 # build FCS-Fable codegen
