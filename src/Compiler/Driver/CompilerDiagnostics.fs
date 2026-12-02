@@ -6,7 +6,9 @@ module internal FSharp.Compiler.CompilerDiagnostics
 open System
 open System.Diagnostics
 open System.IO
+#if !FABLE_COMPILER
 open System.Reflection
+#endif
 open System.Text
 
 open Internal.Utilities.Library.Extras
@@ -201,8 +203,10 @@ type Exception with
         | HashLoadedScriptConsideredSource m
         | NoConstructorsAvailableForType(_, _, m) -> Some m
 
+#if !FABLE_COMPILER
         // Strip TargetInvocationException wrappers
         | :? TargetInvocationException as e when isNotNull e.InnerException -> (!!e.InnerException).DiagnosticRange
+#endif
 #if !NO_TYPEPROVIDERS
         | :? TypeProviderError as e -> e.Range |> Some
 #endif
@@ -333,8 +337,10 @@ type Exception with
         | NoConstructorsAvailableForType _ -> 1133
         | ArgumentsInSigAndImplMismatch _ -> 3218
 
+#if !FABLE_COMPILER
         // Strip TargetInvocationException wrappers
         | :? TargetInvocationException as e when isNotNull e.InnerException -> (!!e.InnerException).DiagnosticNumber
+#endif
         | WrappedError(e, _) -> e.DiagnosticNumber
         | DiagnosticWithText(n, _, _) -> n
         | DiagnosticWithSuggestions(n, _, _, _, _) -> n
@@ -439,7 +445,9 @@ type PhasedDiagnostic with
 module OldStyleMessages =
     let Message (name, format) = DeclareResourceString(name, format)
 
+#if !FABLE_COMPILER
     do FSComp.SR.RunStartupValidation()
+#endif
     let SeeAlsoE () = Message("SeeAlso", "%s")
     let ConstraintSolverTupleDiffLengthsE () = Message("ConstraintSolverTupleDiffLengths", "%d%d")
     let ConstraintSolverInfiniteTypesE () = Message("ConstraintSolverInfiniteTypes", "%s%s")
@@ -2076,6 +2084,7 @@ type Exception with
 
         | NoConstructorsAvailableForType(t, denv, _) -> os.Append(NoConstructorsAvailableForTypeE(), NicePrint.minimalRichTextOfType denv t)
 
+#if !FABLE_COMPILER
         // Strip TargetInvocationException wrappers
         | :? TargetInvocationException as e when isNotNull e.InnerException -> (!!e.InnerException).Output(os, suggestNames)
 
@@ -2090,6 +2099,7 @@ type Exception with
         | :? IOException as exn -> os.Append exn.Message
 
         | :? UnauthorizedAccessException as exn -> os.Append exn.Message
+#endif //!FABLE_COMPILER
 
         | :? InvalidOperationException as exn when exn.Message.Contains "ControlledExecution.Run" -> os.Append exn.Message
 
@@ -2143,6 +2153,8 @@ let SanitizeFileName fileName implicitIncludeDir =
             fullPath.Replace(currentDir + "\\", "")
     with _ ->
         fileName
+
+#if !FABLE_COMPILER
 
 [<RequireQualifiedAccess>]
 type FormattedDiagnosticLocation =
@@ -2421,6 +2433,8 @@ type PhasedDiagnostic with
         writeViaBuffer os (fun buf ->
             diagnostic.OutputContext(buf, prefix, fileLineFunction)
             diagnostic.Output(buf, tcConfig, severity))
+
+#endif //!FABLE_COMPILER
 
 /// Build an DiagnosticsLogger that delegates to another DiagnosticsLogger but filters warnings
 type DiagnosticsLoggerFilteringByScopedNowarn(diagnosticOptions: FSharpDiagnosticOptions, diagnosticsLogger: DiagnosticsLogger) =

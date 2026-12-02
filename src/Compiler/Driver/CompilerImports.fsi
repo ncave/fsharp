@@ -10,7 +10,9 @@ open FSharp.Compiler
 open FSharp.Compiler.AbstractIL.IL
 open FSharp.Compiler.CheckBasics
 open FSharp.Compiler.CompilerConfig
+#if !FABLE_COMPILER
 open FSharp.Compiler.DependencyManager
+#endif
 open FSharp.Compiler.DiagnosticsLogger
 open FSharp.Compiler.Optimizer
 open FSharp.Compiler.TypedTree
@@ -45,13 +47,20 @@ val IsOptimizationDataResource: ILResource -> bool
 /// Determine if an IL resource attached to an F# assembly is an F# optimization data resource (data stream B)
 val IsOptimizationDataResourceB: ILResource -> bool
 
+#if !FABLE_COMPILER
 val GetNameOfILModule: ILModuleDef -> string
+#endif
 
 /// Determine if an IL resource attached to an F# assembly is an F# quotation data resource for reflected definitions
 val IsReflectedDefinitionsResource: ILResource -> bool
 
 val GetResourceNameAndSignatureDataFuncs:
     ILResource list -> (string * ((unit -> ReadOnlyByteMemory) * (unit -> ReadOnlyByteMemory) option)) list
+
+val GetResourceNameAndOptimizationDataFuncs:
+    ILResource list -> (string * ((unit -> ReadOnlyByteMemory) * (unit -> ReadOnlyByteMemory) option)) list
+
+#if !FABLE_COMPILER
 
 /// Encode the F# interface data into a set of IL attributes and resources
 val EncodeSignatureData:
@@ -71,6 +80,8 @@ val EncodeOptimizationData:
     (CcuThunk * #CcuOptimizationInfo) *
     isIncrementalBuild: bool ->
         ILResource list
+
+#endif //!FABLE_COMPILER
 
 [<RequireQualifiedAccess>]
 type ResolveAssemblyReferenceMode =
@@ -131,6 +142,23 @@ type ImportedAssembly =
       mutable TypeProviders: Tainted<ITypeProvider> list
 #endif
       FSharpOptimizationData: InterruptibleLazy<LazyModuleInfo option> }
+
+#if FABLE_COMPILER
+
+/// trimmed-down version of TcImports
+[<Sealed>] 
+type TcImports =
+    internal new: unit -> TcImports
+    member FindCcu: range * string -> CcuThunk option
+    member SetTcGlobals: TcGlobals -> unit
+    member GetTcGlobals: unit -> TcGlobals
+    member SetCcuMap: Map<string, ImportedAssembly> -> unit
+    member GetImportedAssemblies: unit -> ImportedAssembly list
+    member GetImportMap: unit -> Import.ImportMap
+    member GetCcusExcludingBase: unit -> CcuThunk list
+    member GetCcusInDeclOrder: unit -> CcuThunk list
+
+#else //!FABLE_COMPILER
 
 /// Tables of assembly resolutions
 [<Sealed>]
@@ -231,3 +259,5 @@ val RequireReferences:
     thisAssemblyName: string *
     resolutions: AssemblyResolution list ->
         TcEnv * ImportedAssembly list
+
+#endif //!FABLE_COMPILER

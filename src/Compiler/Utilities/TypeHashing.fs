@@ -461,11 +461,19 @@ module StructuralUtilities =
             this.EmitNullness <- false
             this.Stable <- true
 
+#if FABLE_COMPILER
+    let private context = GenerationContext()
+#else
     let private context =
         new System.Threading.ThreadLocal<GenerationContext>(fun () -> GenerationContext())
+#endif
 
     let private getContext () =
+#if FABLE_COMPILER
+        let ctx = context
+#else
         let ctx = context.Value
+#endif
         ctx.Reset()
         ctx
 
