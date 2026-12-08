@@ -249,10 +249,15 @@ module internal ParseAndCheck =
 
     /// Errors grouped by file, sorted by line, column
     let ErrorsByFile (fileNames: string[], errorList: FSharpDiagnostic[] list) =
-        let errorMap = errorList |> Array.concat |> Array.groupBy (fun x -> x.FileName) |> Map.ofArray
+        let errorsByFileName = errorList |> Array.concat |> Array.groupBy (fun x -> x.FileName)
+        let errorMap = errorsByFileName |> Map.ofArray
         let errors = fileNames |> Array.choose errorMap.TryFind
         errors |> Array.iter (Array.sortInPlaceBy (fun x -> x.StartLine, x.StartColumn))
-        errors |> Array.concat
+        let errorsOutsideFiles =
+            errorsByFileName
+            |> Array.filter (fun (fileName, _) -> not (Array.contains fileName fileNames))
+            |> Array.collect snd
+        Array.append errorsOutsideFiles (errors |> Array.concat)
 
 type InteractiveChecker internal (compilerStateCache) =
 
