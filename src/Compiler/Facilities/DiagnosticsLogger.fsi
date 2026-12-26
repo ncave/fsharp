@@ -446,10 +446,12 @@ val checkLanguageFeatureAndRecover: langVersion: LanguageVersion -> langFeature:
 val tryLanguageFeatureErrorOption:
     langVersion: LanguageVersion -> langFeature: LanguageFeature -> m: range -> exn option
 
+#if !FABLE_COMPILER
 module internal StackGuardMetrics =
     val Listen: unit -> IDisposable
     val StatsToString: unit -> string
     val CaptureStatsAndWriteToConsole: unit -> IDisposable
+#endif //!FABLE_COMPILER
 
 type StackGuard =
     new: name: string -> StackGuard
@@ -486,6 +488,7 @@ type CompilationGlobalsScope =
 
     member BuildPhase: BuildPhase
 
+#if !FABLE_COMPILER
 module MultipleDiagnosticsLoggers =
 
     /// Run computations using Async.Parallel.
@@ -495,3 +498,4 @@ module MultipleDiagnosticsLoggers =
 
     /// Run computations sequentially starting immediately on the current thread.
     val Sequential: computations: Async<'T> seq -> Async<'T array>
+#endif //!FABLE_COMPILER

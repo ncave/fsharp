@@ -410,5 +410,7 @@ module internal DebugPrint =
     /// Debug layout for class and record fields
     val recdFieldRefL: RecdFieldRef -> Layout
 
+#if !FABLE_COMPILER
     /// Serialize an entity to a very basic json structure.
     val serializeEntity: path: string -> entity: Entity -> unit
+#endif

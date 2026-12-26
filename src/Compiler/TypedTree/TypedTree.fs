@@ -909,12 +909,17 @@ type Entity =
         | null ->
             let fresh: TyconAugmentation = TyconAugmentation.Create()
 
+#if FABLE_COMPILER
+            x.entity_tycon_tcaug <- fresh
+            fresh
+#else
             let prior: TyconAugmentation | null =
                 System.Threading.Interlocked.CompareExchange(&x.entity_tycon_tcaug, fresh, Unchecked.defaultof<_>)
 
             match prior with
             | null -> fresh
             | prior -> prior
+#endif
         | tcaug -> tcaug
 
     /// The kind of the type definition - is it a measure definition or a type definition?
@@ -2141,12 +2146,16 @@ type ModuleOrNamespaceType(kind: ModuleOrNamespaceKind, vals: QueueList<Val>, en
     /// Append 'entity', then publish 'entitiesVersion' last (release) so a reader seeing the new version also sees
     /// 'entity' in 'entities' - the version-stamped lookup caches recompute rather than strand it.
     member private _.AppendEntityByMutation(entity: Entity) =
+#if FABLE_COMPILER
+        entities <- QueueList.appendOne entities entity
+#else
         let rec append () =
             let current = entities
             let updated = QueueList.appendOne current entity
             if not (obj.ReferenceEquals(System.Threading.Interlocked.CompareExchange(&entities, updated, current), current)) then
                 append ()
         append ()
+#endif
         System.Threading.Interlocked.Increment(&entitiesVersion) |> ignore
 
     /// Mutation used during compilation of FSharp.Core.dll
@@ -2707,7 +2716,11 @@ type TyparConstraint =
 
     override x.ToString() = sprintf "%+A" x
 
+#if FABLE_COMPILER
+[<CustomEquality; CustomComparison; StructuredFormatDisplay("{DebugText}")>]
+#else
 [<NoEquality; NoComparison; StructuredFormatDisplay("{DebugText}")>]
+#endif
 type TraitWitnessInfo =
     | TraitWitnessInfo of tys: TTypes * memberName: string * memberFlags: SynMemberFlags * objAndArgTys: TTypes * returnTy: TType option
 
@@ -2721,6 +2734,13 @@ type TraitWitnessInfo =
     member x.DebugText = x.ToString()
 
     override x.ToString() = "TraitWitnessInfo(" + x.MemberName + ")"
+
+#if FABLE_COMPILER
+    override x.GetHashCode() = hash x.MemberName
+    override x.Equals(_y: obj) = false // not used
+    interface System.IComparable with
+        member x.CompareTo(_y: obj) = -1 // not used
+#endif
 
 /// Non-generic interface for storing in TraitConstraintInfo.
 /// The actual typed contract is ITraitContext<'AccessRights, 'MethodInfo, 'InfoReader>.
@@ -4708,7 +4728,13 @@ type TType =
         | TType_var (tp, _) ->
             match tp.Solution with
             | None -> tp.DisplayName
+#if FABLE_COMPILER
+            | Some t ->
+                let s = if maxDepth < 0 then "True" else t.LimitedToString(maxDepth-1)
+                tp.DisplayName + $" (solved: {s})"
+#else
             | Some t -> tp.DisplayName + $" (solved: {if maxDepth < 0 then Boolean.TrueString else t.LimitedToString(maxDepth-1)})"
+#endif
         | TType_measure ms -> ms.ToString()
 
     override x.ToString() = x.LimitedToString(4)

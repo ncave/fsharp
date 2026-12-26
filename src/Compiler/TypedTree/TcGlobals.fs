@@ -9,7 +9,9 @@
 module internal FSharp.Compiler.TcGlobals
 
 open System.Collections.Concurrent
+#if !FABLE_COMPILER
 open System.Linq
+#endif
 open System.Diagnostics
 
 open Internal.Utilities.Library
@@ -1057,7 +1059,7 @@ type TcGlobals(
           let t = Dictionary.newWithSize entries.Length
           for _, tcref, builder in entries do
               if tcref.CanDeref then
-                  t.Add(tcref.Stamp, builder)
+                  t.Add(tcref.Stamp, (fun (x, y) -> builder x y))
           decompileTypeDict <- t
           t
       | _ -> decompileTypeDict
@@ -1072,7 +1074,7 @@ type TcGlobals(
           let t = Dictionary.newWithSize entries.Length
           for nm, tcref, builder in entries do
               t.Add(nm,
-                     (fun tcref2 tinst2 nullness ->
+                     (fun (tcref2, tinst2, nullness) ->
                          if tyconRefEq tcref tcref2 then
                              builder tinst2 nullness
                          else
@@ -1090,7 +1092,7 @@ type TcGlobals(
           let t = Dictionary.newWithSize entries.Length
           for _, tcref, builder in entries do
               if tcref.CanDeref then
-                  t.Add(tcref.Stamp, builder)
+                  t.Add(tcref.Stamp, (fun (x, y) -> builder x y))
           betterTypeDict2 <- t
           t
       | _ -> betterTypeDict2
@@ -1105,7 +1107,7 @@ type TcGlobals(
       else
           let dict = getDecompileTypeDict()
           match dict.TryGetValue tcref.Stamp with
-          | true, builder -> builder tinst nullness
+          | true, builder -> builder (tinst, nullness)
           | _ -> TType_app (tcref, tinst, nullness)
 
   /// For cosmetic purposes "improve" some .NET types, e.g. Int32 --> int32.
@@ -1115,12 +1117,12 @@ type TcGlobals(
         if compilingFSharpCore then
             let dict = getBetterTypeDict1()
             match dict.TryGetValue tcref.LogicalName with
-            | true, builder -> builder tcref tinst nullness
+            | true, builder -> builder (tcref, tinst, nullness)
             | _ -> TType_app (tcref, tinst, nullness)
         else
             let dict = getBetterTypeDict2()
             match dict.TryGetValue tcref.Stamp with
-            | true, builder -> builder tinst nullness
+            | true, builder -> builder (tinst, nullness)
             | _ -> TType_app (tcref, tinst, nullness)
 
   // Adding an unnecessary "let" instead of inlining into a multi-line pipelined compute-once "member val" that is too complex for @dsyme
@@ -1146,7 +1148,11 @@ type TcGlobals(
   member _.tryFindSysTypeCcuHelper: string list -> string -> bool -> CcuThunk option = tryFindSysTypeCcuHelper
 
   member _.tryRemoveEmbeddedILTypeDefs () = [
+#if FABLE_COMPILER
+      for key in embeddedILTypeDefs.Keys do
+#else
       for key in embeddedILTypeDefs.Keys.OrderBy id do
+#endif
         match embeddedILTypeDefs.TryRemove(key) with
         | true, ilTypeDef -> yield ilTypeDef
         | false, _ -> ()

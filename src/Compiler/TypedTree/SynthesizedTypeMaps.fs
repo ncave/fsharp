@@ -237,7 +237,11 @@ type FSharpSynthesizedTypeMaps() =
         lock syncLock (fun () ->
             buckets
             |> Seq.map (fun (KeyValue(key, bucket)) -> struct (key, bucket.ToArray()))
+#if FABLE_COMPILER
+            |> Seq.sortWith (fun struct (left, _) struct (right, _) -> String.CompareOrdinal(left, right))
+#else
             |> Seq.sortWith (fun struct (left, _) struct (right, _) -> StringComparer.Ordinal.Compare(left, right))
+#endif
             |> Seq.toArray
             :> seq<struct (string * string[])>)
 

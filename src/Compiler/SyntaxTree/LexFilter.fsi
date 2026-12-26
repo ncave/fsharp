@@ -17,12 +17,22 @@ val (|TyparsCloseOp|_|): txt: string -> struct ((bool -> token)[] * token voptio
 type LexFilter =
 
     /// Create a lex filter
+#if FABLE_COMPILER
+    new:
+        compilingFSharpCore: bool * lexer: (LexBuffer<LexBufferChar> -> token) * lexbuf: LexBuffer<LexBufferChar> * debug: bool ->
+            LexFilter
+#else
     new:
         compilingFSharpCore: bool * lexer: (LexBuffer<char> -> token) * lexbuf: LexBuffer<char> * debug: bool ->
             LexFilter
+#endif
 
     /// The LexBuffer associated with the filter
+#if FABLE_COMPILER
+    member LexBuffer: LexBuffer<LexBufferChar>
+#else
     member LexBuffer: LexBuffer<char>
+#endif
 
     /// Get the next token
     member GetToken: unit -> token

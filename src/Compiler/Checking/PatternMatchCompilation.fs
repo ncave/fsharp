@@ -22,7 +22,9 @@ open FSharp.Compiler.TypedTree
 open FSharp.Compiler.TypedTreeBasics
 open FSharp.Compiler.TypedTreeOps
 open FSharp.Compiler.TypeRelations
+#if !FABLE_COMPILER
 open type System.MemoryExtensions
+#endif
 
 /// Exception raised when a pattern match is incomplete.
 /// Fields: isComputationExpression * (counterExample * isShownAsFieldPattern) option * range
@@ -1271,7 +1273,9 @@ let private CompilePatternBasic
         TDSuccess(caps |> List.map (exprForVal mMatch), idx)
 
     let rec InvestigateFrontiers refuted frontiers =
+#if !FABLE_COMPILER
         Cancellable.CheckAndThrow()
+#endif
         stackGuard.Guard(fun () -> InvestigateFrontiersImpl refuted frontiers)
 
     and InvestigateFrontiersImpl refuted frontiers =
@@ -1885,7 +1889,11 @@ let isProblematicClause (clause: MatchClause) =
         // Look for multiple decision points.
         // We don't mind about the last logical decision point
         let ips = investigationPoints clause.Pattern
+#if FABLE_COMPILER
+        ips.Length > 0 && Array.exists id ips[0..ips.Length-2]
+#else
         ips.Length > 0 && Span.exists id (ips.AsSpan (0, ips.Length - 1))
+#endif
 
 let rec CompilePattern  g denv amap tcVal infoReader mExpr mMatch warnOnUnused actionOnFailure (origInputVal, origInputValTypars, origInputExprOpt) (clausesL: MatchClause list) inputTy resultTy =
     match clausesL with

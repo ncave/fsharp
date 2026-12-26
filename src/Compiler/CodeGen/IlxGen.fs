@@ -192,9 +192,13 @@ let ReportStatistics (oc: TextWriter) = reports oc
 let NewCounter nm =
     let mutable count = 0
 
+#if FABLE_COMPILER
+    ignore nm
+#else
     AddReport(fun oc ->
         if count <> 0 then
             oc.WriteLine(string count + " " + nm))
+#endif
 
     (fun () -> count <- count + 1)
 
@@ -1411,7 +1415,11 @@ let AddTemplateReplacement eenv (tcref, ftyvs, ilTy, inst) =
 
 let AddStorageForLocalWitness eenv (w, s) =
     { eenv with
+#if FABLE_COMPILER
+        witnessesInScope = eenv.witnessesInScope.Add (w, s)
+#else
         witnessesInScope = eenv.witnessesInScope.SetItem(w, s)
+#endif
     }
 
 let AddStorageForLocalWitnesses witnesses eenv =
@@ -3035,7 +3043,11 @@ let GenConstArray cenv (cgbuf: CodeGenBuffer) eenv ilElementType (data: 'a[]) (w
     let g = cenv.g
     use buf = ByteBuffer.Create data.Length
     data |> Array.iter (write buf)
+#if FABLE_COMPILER
+    let bytes = buf.Close()
+#else
     let bytes = buf.AsMemory().ToArray()
+#endif
     let ilArrayType = mkILArr1DTy ilElementType
 
     if data.Length = 0 then
@@ -13613,6 +13625,8 @@ type ExecutionContext =
         LookupType: ILType -> Type
     }
 
+#if !FABLE_COMPILER
+
 // A helper to generate a default value for any System.Type. I couldn't find a System.Reflection
 // method to do this.
 let defaultOf =
@@ -13790,3 +13804,5 @@ type IlxAssemblyGenerator(amap: ImportMap, g: TcGlobals, tcVal: ConstraintSolver
     /// Invert the compilation of the given value and return its current dynamic value and its compiled System.Type
     member _.LookupGeneratedValue(ctxt, v) =
         LookupGeneratedValue cenv ctxt ilxGenEnv v
+
+#endif //!FABLE_COMPILER

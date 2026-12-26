@@ -34,7 +34,11 @@ type HotReloadGenerationName =
     }
 
 let private debugPipeNameRegex =
+#if FABLE_COMPILER
+    lazy Regex(@"^Pipe #[1-9][0-9]* (?:input|stage #[1-9][0-9]*) at line ([1-9][0-9]*)$")
+#else
     lazy Regex(@"^Pipe #[1-9][0-9]* (?:input|stage #[1-9][0-9]*) at line ([1-9][0-9]*)$", RegexOptions.CultureInvariant)
+#endif
 
 let private tryParseNonNegativeInt (text: string) =
     match Int32.TryParse text with
