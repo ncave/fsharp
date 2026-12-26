@@ -188,6 +188,18 @@ let rec AttachRange m (exn: exn) =
 #if !FABLE_COMPILER
         | :? NotSupportedException -> exn
         | :? SystemException -> InternalException(exn, exn.Message, m)
+#else
+        // V8 and JavaScriptCore say "Maximum call stack size exceeded", SpiderMonkey says "too much recursion"
+        | _ when
+            exn.Message.StartsWith("Maximum call stack size exceeded", StringComparison.Ordinal)
+            || exn.Message = "too much recursion"
+            ->
+            let text =
+                "The expression is nested too deeply for the stack of the JavaScript runtime ("
+                + exn.Message
+                + "). Divide it into smaller expressions, for example with 'let' bindings."
+
+            Error((193, RichText.mkText text), m)
 #endif
         | _ -> exn
 

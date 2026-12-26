@@ -20,12 +20,14 @@ module FSComp =
 module DiagnosticMessage =
     type ResourceString<'T>(sfmt: string, fmt: Printf.StringFormat<'T>) =
         member x.Format =
-            let a = fmt.Value.Split('%')
-                    |> Array.filter (fun s -> String.length s > 0)
-                    |> Array.map (fun s -> box("%" + s))
-            let tmp = System.String.Format(sfmt, a)
-            let fmt = Printf.StringFormat<'T>(tmp)
-            sprintf fmt
+            let separator = "\u0000"
+            let specs = fmt.Value.Split('%')
+                        |> Array.filter (fun s -> String.length s > 0)
+                        |> Array.map (fun s -> "%" + s)
+            let format (args: string) =
+                let args = if specs.Length = 0 then [||] else args.Split([| separator |], System.StringSplitOptions.None)
+                System.String.Format(sfmt, args |> Array.map box)
+            Printf.ksprintf format (Printf.StringFormat<'T>(String.concat separator specs))
 
     let postProcessString (s: string) =
         s.Replace("\\n","\n").Replace("\\t","\t")
